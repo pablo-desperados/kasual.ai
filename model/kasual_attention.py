@@ -11,8 +11,12 @@ class KasualAttention(nn.Module):
         self.num_heads = config.attention.num_heads
         self.head_dim = config.head_dims_split
         self.attention_dropout = config.attention.attention_dropout
-        self.embedding_dim = config.preprocessor.embedding_dim
+        self.embedding_dim = config.model_params.embedding_dim
         self.attention_mechanism = config.attention.implementation
+        self.output_gate = config.attention.output_gate
+        if self.output_gate:
+            self.gate_matrix = nn.Linear(self.embedding_dim, self.embedding_dim, bias=False)
+
         
         # Projections for query, key, and value. Needed for attention weights calculation and context vector generation
         self.query_matrix = nn.Linear(self.embedding_dim, self.embedding_dim, bias=False)
@@ -60,6 +64,10 @@ class KasualAttention(nn.Module):
             context_vectors = attention_weights @ split_values
         
         context = context_vectors.transpose(1, 2).contiguous().view(b, t, self.embedding_dim) 
+        
+        if self.output_gate:
+            gate = torch.sigmoid(self.gate_matrix(x))
+            context = context * gate
         
         output = self.out_proj(context)
         return (output, attention_weights) if return_weight else output

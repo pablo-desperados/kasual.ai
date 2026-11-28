@@ -1,4 +1,5 @@
 import torch
+import random
 from torch.utils.data import DataLoader, Dataset
 
 
@@ -33,6 +34,23 @@ class KasualDataset(Dataset):
         if self.return_document_ids:
             return inputs, targets, self.document_ids[start:start + self.window_size]
         return inputs, targets
+    
+def split_documents(input_ids, train_test_ratio, seed):
+    order = list(range(len(input_ids)))
+    random.Random(seed).shuffle(order)
+    budget = sum(len(d) for d in input_ids) * train_test_ratio
+    
+    train_docs, val_docs= [], []
+    val_tokens = 0
+    for i in order:
+        doc = input_ids[i]
+        if val_tokens + len(doc) <= budget:
+            val_docs.append(input_ids[i])
+            val_tokens += len(input_ids[i])
+        else:
+            train_docs.append(input_ids[i])
+    
+    return train_docs, val_docs
 
 def create_dataloader(input_ids, window_size=256, stride=128, batch_size=4, shuffle=True,
                       drop_last=True, num_workers=0, return_document_ids=False):

@@ -8,15 +8,34 @@
     "pad_token": "[PAD]",
     "unk_token": "[UNK]"
   },
-    "preprocessor": {
-      "stride":1,
-      "window_size": 4,
-      "pause_s": 3,
-      "embedding_dim": 256
-    },
-    "attention":{
-      "num_heads": 4,
-      "attention_dropout": 0.1,
-      "implementation": "sdpa"
-    }
+  "preprocessor": {
+    "stride": 256,
+    "window_size":256,
+    "pause_s": 3
+  },
+  "attention": {
+    "num_heads": 4,
+    "attention_dropout": 0.1,
+    "implementation": "sdpa",
+    "output_gate": true
+  },
+  "model_params": {
+    "embedding_dim": 256,
+    "n_layers": 4,
+    "drop_rate": 0.1,
+    "norm": "rmsnorm",
+    "norm_eps": 1e-5,
+    "ffn": "gated",
+    "ffn_hidden_dim": 688
+  },
+  "training_params": {
+    "batch_size": 2,
+    "seed": 8734,
+    "train_test_split": 0.1,
+    "learning_rate": 0.0004,
+    "weight_decay": 0.1,
+    "num_epochs": 10,
+    "eval_freq": 5,
+    "eval_iter": 5
+  }
 }

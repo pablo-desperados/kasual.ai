@@ -1,12 +1,11 @@
-import json
 from pathlib import Path
 from argparse import ArgumentParser
 from transformers import AutoTokenizer
 from pre_process.kasualconfig import KasualConfig
 from pre_process.kasual_processor import KasualProcessor
-from pre_process.kasual_dataset import create_dataloader
-from model.embeddings import KasualInputEmbedding
-from model.kasual_attention import KasualAttention
+from pre_process.kasual_dataset import create_dataloader, split_documents
+from model.model import KasualModel
+from train.trainer import train_model_v1
 import torch
 
 ROOT = Path(__file__).parent
@@ -32,23 +31,35 @@ if __name__ == "__main__":
     # Create dataset with inputs
     window_size = config.preprocessor.window_size
     stride = config.preprocessor.stride
+    batch_size = config.training_params.batch_size
     
-    loader = create_dataloader(batch["input_ids"], window_size, stride, return_document_ids=True)
     
-    ## embedding_layer
-    torch.manual_seed(9981)
-    embedding_dim = config.preprocessor.embedding_dim
-    emb_layer = KasualInputEmbedding(vocab_size=len(tokenizer), emb_dim=embedding_dim)
+    # train and test split laoders
     
-    inputs, targets, document_ids = next(iter(loader))
-    vectors = emb_layer(inputs)
-    attention = KasualAttention(config)
-    out, weights = attention(vectors, return_weight=True, document_ids=document_ids)
+    train_docs, val_docs = split_documents(batch["input_ids"], config.training_params.train_test_split, config.training_params.seed)
+    
+    train_loader = create_dataloader(train_docs, window_size, stride, batch_size,return_document_ids=True)
+    val_loader = create_dataloader(val_docs, window_size, stride, batch_size, return_document_ids=True, shuffle=False, drop_last=False)
     
     
     
     
+    ## model: embeddings -> blocks -> final norm -> out_head
+    torch.manual_seed(config.training_params.seed)
+    model = KasualModel(config, vocab_size=len(tokenizer))
     
+    # TODO: This is super specific to my machine, but I don't have a fancy GPU on this laptop. Change to whatever device you have.
     
+    device = torch.device("mps" if torch.mps.is_available() else "cpu")    
     
-
+    model.to(device)
+    
+    optimizer = torch.optim.AdamW(model.parameters(), lr=config.training_params.learning_rate, betas=(0.9, 0.95), weight_decay=config.training_params.weight_decay)
+    
+    n_train, n_val = sum(map(len, train_docs)), sum(map(len, val_docs))
+    print(f"train: {len(train_docs)} docs, {n_train:,} tokens, {len(train_loader)} batches")
+    print(f"val:   {len(val_docs)} docs, {n_val:,} tokens ({n_val / (n_train + n_val):.1%}), {len(val_loader)} batches")
+    print("docs in both splits:", len(set(map(tuple, train_docs)) & set(map(tuple, val_docs))))
+    
+    train_model_v1(model, train_loader, val_loader, optimizer, device, num_epochs=config.training_params.num_epochs, eval_freq=config.training_params.eval_freq, eval_iter=config.training_params.eval_iter)
+    
